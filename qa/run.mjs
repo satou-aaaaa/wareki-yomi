@@ -172,6 +172,18 @@ async function solve(p, { wrong = 0 } = {}) {
 
 try {
   // はじめて：遊び方が出る・文字の大きさ
+
+  // 2026-12-22 ホームの大きいボタンの字が「（ヒントな／し）」のように最後の行に1字だけ残っていた：幅390・320のホームで、最後の行が2字以上あること
+  for (const w of [390, 320]) {
+    const q = await newPage(w); await closeHow(q); await q.goto(url); await q.waitForSelector("#go-h");
+    const orphans = await q.evaluate(() => { const out = [document.querySelectorAll("button.main").length >= 3 ? null : "大きいボタンが3つ未満"].filter(Boolean);
+      const lines = (el) => { const tops = []; let last = null; const it = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; const r = document.createRange();
+        while ((n = it.nextNode())) { if (n.parentElement.closest("small")) continue; for (let i = 0; i < n.length; i++) { r.setStart(n, i); r.setEnd(n, i + 1); const c = r.getClientRects()[0]; if (!c || !c.width) continue; const top = Math.round(c.top); if (top !== last) { tops.push(0); last = top; } if (!"）」』？！。、…)?!".includes(n.data[i])) tops[tops.length - 1]++; } }
+        return tops; };
+      for (const b of document.querySelectorAll("button.main")) { const t = lines(b); if (t.length > 1 && t[t.length - 1] < 2) out.push(b.textContent.trim()); }
+      return out; });
+    check(`ホームの大きいボタンの字：最後の行に1字だけ残らない（幅${w}px）`, orphans.length === 0, orphans.join(" / ")); await q.close();
+  }
   const p = await newPage();
   check("はじめて開くと遊び方が出る", await p.locator("#core-coach").waitFor({ timeout: 3000 }).then(() => true, () => false));
   await firstClose(p);
