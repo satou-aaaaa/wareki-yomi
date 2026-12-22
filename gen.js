@@ -19,9 +19,29 @@
 
   const pickN = (R, arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
   const shuffle = (R, arr) => pickN(R, arr, arr.length);
+  // part:wrongByRank:begin（shared-workflows の template/parts/data/wrongByRank.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function wrongByRank(R, ans, pool, n) { const u = [...new Set(pool)].filter((v) => v !== ans), lo = u.filter((v) => v < ans), hi = u.filter((v) => v > ans); if (lo.length + hi.length < n) return pickN(R, u, n); const a = Math.max(0, n - hi.length), b = Math.min(n, lo.length), r = a + Math.floor(R() * (b - a + 1)); return [...pickN(R, lo, r), ...pickN(R, hi, n - r)]; }
+  // part:wrongByRank:end
+  // part:freshTag:begin（shared-workflows の template/parts/data/freshTag.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function freshTag(tag, from) { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= from; }
+  // part:freshTag:end
   const one = (R, arr) => arr[Math.floor(R() * arr.length)];
   const int = (R, a, b) => a + Math.floor(R() * (b - a + 1));
+  // 数の選び肢は、2026-12-24 以降の日と練習だけ「正解より小さい選び肢の数」をどれも同じ割合にする（正解がいつも大きさの真ん中、をなくす。過去の日の問題は変えない）。
+  // 「満27歳」「2005年」のように前後の字が同じ数の選び肢だけ。元号つき（令和5年）は、元号ごとの年の範囲があるので足さない
+  let FRESH = false;
+  const NUMLAB = /^(\D*)(\d+)(\D*)$/;
+  function wrongNum(R, ans, wrongs, n) {
+    const a = NUMLAB.exec(ans);
+    if (!FRESH || !a || /^(明治|大正|昭和|平成|令和)/.test(a[1]) || !wrongs.every((w) => w === null || (NUMLAB.exec(w) && NUMLAB.exec(w)[1] === a[1] && NUMLAB.exec(w)[3] === a[3]))) return null;
+    const A = +a[2], have = new Set(wrongs.filter(Boolean).map((w) => +NUMLAB.exec(w)[2]));
+    for (const d of [1, 2, 3, 4, 5, 6]) for (const v of [A - d, A + d]) if (v > 0) have.add(v);
+    have.delete(A);
+    return wrongByRank(R, A, [...have], n - 1).map((v) => `${a[1]}${v}${a[3]}`);
+  }
   function opts(R, ans, wrongs, n = 4) {
+    const rk = wrongNum(R, ans, wrongs, n);
+    if (rk) return shuffle(R, [ans, ...rk]);
     const out = [];
     for (const w of wrongs) { if (w && w !== ans && !out.includes(w)) out.push(w); if (out.length === n - 1) break; }
     return shuffle(R, [ans, ...out]);
@@ -215,6 +235,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
+    FRESH = freshTag(tag, "2026-12-24");
     const p = k.make(rng(seedOf(tag)));
     return { tag, kind, lv: k.lv, cat: k.cat, name: k.name, look: k.look, note: k.note, ...p };
   }
