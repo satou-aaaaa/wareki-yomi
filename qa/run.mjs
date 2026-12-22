@@ -1,4 +1,4 @@
-// 和暦よみの検査。問題の作り方（14種類×2000問を、ゲームとは別に書いた元号・十干十二支の表と計算で解き直す・答えは1つ）・今日の5問と上級の組み方（3年分）・
+// 和暦よみの検査。問題の作り方（18種類×2000問を、ゲームとは別に書いた元号・十干十二支の表と計算で解き直す・答えは1つ）・今日の5問と上級の組み方（3年分）・
 // 出典・通しで遊ぶ・まちがい・ヒント・続きから・上級・練習・とことん（まちがえても続く・1回の中で同じ問題なし）・和暦帳・実績・カレンダー・あとから・
 // 文字の大きさ・スマホ幅・PWA・引き継ぎコード・見やすさを確かめる。
 // 使い方: node qa/run.mjs   失敗があれば終了コード 1。結果は qa-report/report.md。
@@ -48,6 +48,10 @@ function expect(P) {
     case "edge": { const w = wakeQ(c.y, c.m, c.d); return nenQ(...w); }
     case "age2": { const by = y0Q(c.e) + c.n - 1, before = `${p2(c.m)}-${p2(c.d)}` < `${p2(c.bm)}-${p2(c.bd)}`; return `${c.y - by - (before ? 1 : 0)}歳`; }
     case "kanshi": { const [k, s] = KANSHI_Q[(c.i + 2) % 60]; return `${KAN_Q[k]}${SHI_Q[s]}（${KANR_Q[k]}${SHIR_Q[s]}）`; }
+    case "kanshimiss": { const [k, s] = KANSHI_Q[(c.i + 1) % 60]; return `${KAN_Q[k]}${SHI_Q[s]}（${KANR_Q[k]}${SHIR_Q[s]}）`; }
+    case "kanshin": { const [k, s] = KANSHI_Q[(c.i + c.n) % 60]; return `${KAN_Q[k]}${SHI_Q[s]}（${KANR_Q[k]}${SHIR_Q[s]}）`; }
+    case "shibefore": return shiQ(c.i - c.k);
+    case "ageback": { const before = `${p2(c.m)}-${p2(c.d)}` < `${p2(c.bm)}-${p2(c.bd)}`, by = c.y - c.a0 - (before ? 1 : 0); if (by !== c.by) return "生まれ年が合わない"; const a = wakeQ(by, 1, 1), b = wakeQ(by, 12, 31); if (a[0] !== b[0]) return "改元の年を出した"; return nenQ(...a); }
     case "cross": { const y = y0Q(c.e) + c.n - 1 + c.k, a = wakeQ(y, 1, 1), b = wakeQ(y, 12, 31); if (a[0] !== b[0]) return "改元の年を出した"; return nenQ(...a); }
   }
   return "知らない種類";
@@ -87,7 +91,7 @@ function eraOK(P) {
   check("問題：どの種類も6通り以上出る", few.length === 0, few.join(","));
   const total = G.KINDS.reduce((a, k) => a + seen[k.id].size, 0);
   check("問題：ちがう問題が300種類以上（好きなだけ遊べるように。shared-workflows game-dev.md F6）", total >= 300, total);
-  check("問題：種類は14（やさしい5・ふつう5・むずかしい4）", G.KINDS.length === 14 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "5,5,4");
+  check("問題：種類は18（やさしい5・ふつう5・むずかしい8。むずかしい4つは 2026-12-24 から）", G.KINDS.length === 18 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "5,5,8" && G.kindsOf(2, "2026-12-23").length === 4 && G.kindsOf(2, "2026-12-24").length === 8);
   const longWhy = [], longLook = [];
   for (const k of G.KINDS) for (let s = 0; s < 200; s++) { const P = G.make(`${k.id}|len${s}`); if ([...P.why].length > 160) longWhy.push(k.id); if ([...k.look].length > 60) longLook.push(k.id); }
   check("「なぜ」は160字以内・ヒントは60字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length, [...new Set(longWhy.concat(longLook))].join(","));
@@ -95,19 +99,20 @@ function eraOK(P) {
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-07");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || (d >= "2026-12-24" ? hk.filter((k) => G.BY[k].lv === 2).length < 2 || hk.some((k) => G.BY[k].lv < 1) : hk.some((k) => G.BY[k].lv !== 2)) || hk.includes(dk[4]) || (d > "2026-12-24" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
-  check("2か月のうちに14種類が全部出る・前の日と同じ組の日が少ない", cover.size === 14 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  check("2か月のうちに18種類が全部出る・前の日と同じ組の日が少ない", cover.size === 18 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
 }
 
 // ---- 2. ファイルの中身 ----
