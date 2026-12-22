@@ -224,10 +224,48 @@
         return { scene: `${wa(e, n)}の${k}年後の年。`, show: `${wa(e, n)} ＋ ${k}年`, ask: "和暦では？", ans: a, opts: opts(R, a, shuffle(R, ws)), chk: { t: "cross", e, n, k },
           why: `${wa(e, n)}は${toY(e, n)}年。${k}年後は${y}年で、${a}です（${we}元年＝${ERA[we].y0}年）。`, src: ERA[we].src };
       } },
+    // ===== 2026-12-24 から足した むずかしい（since）。新しい事実は足さず、元号の表・年齢計算ニ関スル法律・六十干支の並びだけを使う =====
+    { id: "kanshimiss", lv: 2, cat: "干支", name: "六十干支のぬけ", since: "2026-12-24", look: "前と後ろの組を見て、十干と十二支を1つずつもどします。",
+      note: "六十干支は十干と十二支を1つずつ同時に進める。2つのあいだの組は、前の組から1つ進めたもの。",
+      make(R) {
+        const i = int(R, 0, 59), j = (i + 1) % 60, a = `${KANSHI[j]}（${KANSHI_R[j]}）`;
+        const mk = (k, s) => `${KAN[((k % 10) + 10) % 10]}${SHI[((s % 12) + 12) % 12]}（${KAN_R[((k % 10) + 10) % 10]}${SHI_R[((s % 12) + 12) % 12]}）`;
+        return { scene: "暦の六十干支の並びで、まん中が読めない。", show: `${KANSHI[i]}・？・${KANSHI[(i + 2) % 60]}`, ask: "？に入るのは？", ans: a,
+          opts: opts(R, a, shuffle(R, [mk(j, j + 1), mk(j + 1, j), mk(j, j + 11), mk(j + 9, j), mk(j + 1, j + 1), mk(j - 1, j + 1)])), chk: { t: "kanshimiss", i },
+          why: `${KANSHI[i]}の次は、十干が${KAN[(i + 1) % 10]}、十二支が${SHI[(i + 1) % 12]}で、${a}です。その次が${KANSHI[(i + 2) % 60]}です。`, src: "K" };
+      } },
+    { id: "kanshin", lv: 2, cat: "干支", name: "六十干支のN先", since: "2026-12-24", look: "十干も十二支も、N つずつ進めます（10と12でもどる）。",
+      note: "六十干支のN先は、十干をN進め（10でもどる）、十二支もN進める（12でもどる）。",
+      make(R) {
+        const i = int(R, 0, 59), n = int(R, 3, 9), j = (i + n) % 60, a = `${KANSHI[j]}（${KANSHI_R[j]}）`;
+        const mk = (k, s) => `${KAN[((k % 10) + 10) % 10]}${SHI[((s % 12) + 12) % 12]}（${KAN_R[((k % 10) + 10) % 10]}${SHI_R[((s % 12) + 12) % 12]}）`;
+        return { scene: "暦の六十干支をいくつか先へ進める。", show: `${KANSHI[i]}の${n}つ先`, ask: "何になる？", ans: a,
+          opts: opts(R, a, shuffle(R, [mk(i + n, i + n + 1), mk(i + n + 1, i + n), mk(i + n, i + n - 1), mk(i + n - 1, i + n), mk(i + n, i + n + 2)])), chk: { t: "kanshin", i, n },
+          why: `十干は${KAN[i % 10]}から${n}つ進んで${KAN[j % 10]}、十二支は${SHI[i % 12]}から${n}つ進んで${SHI[j % 12]}。${a}です。`, src: "K" };
+      } },
+    { id: "shibefore", lv: 2, cat: "十二支", name: "何年前の十二支", since: "2026-12-24", look: "十二支は12年でひと回り。年数を12でわった余りだけ、もどします。",
+      note: "十二支は12年でひと回り。N年前は、Nを12でわった余りだけ十二支をもどす（子の次が丑、子の前は亥）。",
+      make(R) {
+        const i = int(R, 0, 11), k = one(R, [5, 7, 8, 9, 13, 14, 15, 17, 19, 22, 25, 26, 29, 31, 34, 35]), a = shiW(i - k);
+        return { scene: "十二支を、いくつか前にもどす。", show: `${shiW(i)}の${k}年前`, ask: "何年（どし）？", ans: a,
+          opts: opts(R, a, shuffle(R, [shiW(i - k + 1), shiW(i - k - 1), shiW(i + k), shiW(i - (k % 12) + 2), shiW(i - k + 2)])), chk: { t: "shibefore", i, k },
+          why: `${k}÷12 の余りは${k % 12}。${SHI[i]}から${k % 12}つもどして${a}です。`, src: "K" };
+      } },
+    { id: "ageback", lv: 2, cat: "年齢", name: "年齢から生まれ年", since: "2026-12-24", look: "今日が誕生日の前なら、今年−年齢−1が生まれ年。西暦を和暦に直します。",
+      note: "満年齢から生まれ年を出すには、今日が誕生日を過ぎていれば今年−年齢、まだなら今年−年齢−1。それを和暦に直す。",
+      make(R) {
+        let by, bm, bd, y, m, d;
+        do { by = int(R, 1952, 2010); bm = int(R, 1, 12); bd = int(R, 1, DIM[bm - 1]); y = int(R, 2025, 2030); m = int(R, 1, 12); d = int(R, 1, DIM[m - 1]); } while (!yearOnly(by) || Math.abs(dayOfYear(m, d) - dayOfYear(bm, bd)) < 2);
+        const a0 = age(by, bm, bd, y, m, d), [we, wn] = yearOnly(by), a = wa(we, wn), pass = a0 === y - by;
+        const w1 = yearOnly(by + 1), w2 = yearOnly(by - 1), w3 = yearOnly(by + 2), w4 = yearOnly(by - 2);
+        return { scene: `${y}年${m}月${d}日に満${a0}歳。誕生日は${bm}月${bd}日。`, show: `満${a0}歳（${y}年${m}月${d}日）`, ask: "生まれた年は和暦で？", ans: a,
+          opts: opts(R, a, shuffle(R, [w1, w2, w3, w4].filter(Boolean).map((w) => wa(...w)))), chk: { t: "ageback", by, bm, bd, y, m, d, a0 },
+          why: `${y}−${a0}＝${y - a0}。${pass ? "誕生日を過ぎたので" : "誕生日の前なので1を引いて"}、生まれ年は${by}年（${a}）です。`, src: "A" };
+      } },
   ];
 
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
-  const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
+  const kindsOf = (lv, date) => KINDS.filter((k) => k.lv === lv && (!date || !k.since || k.since <= date)).map((k) => k.id); // since の種類は、その日から今日の問題・上級に出す（過去の日を変えない）
 
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -241,12 +279,19 @@
   }
   const keyOf = (P) => JSON.stringify([P.kind, P.scene, P.show || null, P.ask, P.ans]);
 
+  // part:hardPick:begin（shared-workflows の template/parts/data/hardPick.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function hardPick(date, pool, extra, n) { const ord = (a) => a.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), p = ord(pool), e = ord(extra || []); while (p.length < 2 * n && e.length) p.push(e.shift()); const s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); }
+  // part:hardPick:end
+  // 2026-12-24 から上級の種類は前の日と重ならないよう回して選ぶ（上級が4種類で前の日と77%同じだった。種類を足して8つにした）。今日のむずかしい1問は上級の3種類のほかから選ぶ。過去の日の問題は変えない
+  const HARD_ROT_FROM = "2026-12-24";
+  const hardWin = (date) => hardPick(date, kindsOf(2, date), kindsOf(1, date), 3);
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, date >= HARD_ROT_FROM ? kindsOf(2, date).filter((x) => !hardWin(date).includes(x)) : kindsOf(2, date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
   function hardTags(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
+    if (date >= HARD_ROT_FROM) return hardWin(date).map((id, i) => `${id}|${date}:h${i}`);
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2, date).filter((x) => x !== dh), 3);
     return h.map((id, i) => `${id}|${date}:h${i}`);
   }
 
